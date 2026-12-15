@@ -1,3 +1,7 @@
 build
 .gradle
 .vscode
+# WebAssembly build (Makefile.wasm)
+obj_wasm/
+*_wasm.js
+*_wasm.wasm
