@@ -85,6 +85,14 @@ basename (char *filename)
     return (p - 1);
 
   p = strrchr (filename, DIRSEP);
+#ifdef __EMSCRIPTEN__
+  /* The WebAssembly build also runs on Windows hosts: "\" separates directories too */
+  {
+    char *q = strrchr (filename, '\\');
+    if (q != NULL && (p == NULL || q > p))
+      p = q;
+  }
+#endif
   if (p == NULL)
     return (filename);
   else
