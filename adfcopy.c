@@ -14,6 +14,10 @@
 #include <getopt.h>
 #endif
 #include <adflib.h>
+#include <adf_dir.h>   /* adfReadEntryBlock, adfNameToEntryBlk */
+#include <adf_util.h>  /* adfTime2AmigaTime */
+#include <adf_file.h>  /* adfWriteFileHdrBlock */
+#include <adf_bitm.h>  /* adfUpdateBitmap */
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>

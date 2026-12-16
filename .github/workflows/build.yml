@@ -1,0 +1,79 @@
+name: Build adftools (WebAssembly)
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned so that every build uses the same compiler and runtime
+  EMSDK_VERSION: "7.0.5"
+
+jobs:
+  build:
+    name: wasm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Build
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make -f Makefile.wasm
+          mkdir -p dist
+          cp *_wasm.js *_wasm.wasm dist/
+
+      - name: Test
+        run: node wasm/test.js dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: adftools-wasm
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  # Tags only: attach the WebAssembly build to a GitHub release, which never expires
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: adftools-wasm
+          path: artifacts
+
+      - name: Package
+        run: |
+          mkdir dist
+          zip -j dist/adftools-wasm.zip artifacts/*_wasm.js artifacts/*_wasm.wasm
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Reuse the release if it already exists (e.g. when re-running the job)
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

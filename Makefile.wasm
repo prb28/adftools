@@ -1,0 +1,50 @@
+# Unix to WebAssembly cross compiling with Emscripten (emcc)
+# Usage: make -f Makefile.wasm
+# Produces <tool>_wasm.js and <tool>_wasm.wasm for every tool: Node.js modules
+# with direct access to the host file system (see wasm/README.md).
+# adfinstall is built as adfinst, as with Gradle.
+
+CC = emcc
+# -fcommon: the headers of ADFLib define adfEnv in every file that includes them
+CFLAGS = -O2 -fcommon -Iadflib -Iadflib/generic -I.
+LDFLAGS = -O2 \
+          -sENVIRONMENT=node -sNODERAWFS=1 \
+          -sMODULARIZE=1 -sEXPORT_NAME=createAdfTool \
+          -sINVOKE_RUN=0 -sEXIT_RUNTIME=1 \
+          -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB \
+          -sEXPORTED_RUNTIME_METHODS=callMain \
+          --pre-js wasm/pre.js --extern-post-js wasm/post.js
+DIR = obj_wasm
+
+LIBSRCS = $(wildcard adflib/*.c) adflib/generic/adf_nativ.c
+SRCS = error.c misc.c version.c zfile.c bootblocks.c
+OBJS = $(addprefix $(DIR)/,$(notdir $(LIBSRCS:.c=.o)) $(SRCS:.c=.o))
+
+TOOLS = adfcopy adfcreate adfdelete adfdump adfextract adfinfo adfinst adflist adfmakedir
+OUTPUTS = $(TOOLS:=_wasm.js)
+
+all: $(OUTPUTS)
+
+$(DIR):
+	mkdir -p $(DIR)
+
+$(DIR)/%.o: adflib/%.c | $(DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(DIR)/%.o: adflib/generic/%.c | $(DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(DIR)/%.o: %.c | $(DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(DIR)/adfinst.o: adfinstall.c | $(DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+%_wasm.js: $(DIR)/%.o $(OBJS) wasm/pre.js wasm/post.js
+	$(CC) $(LDFLAGS) $(DIR)/$*.o $(OBJS) -o $@
+
+clean:
+	rm -rf $(DIR) $(OUTPUTS) $(TOOLS:=_wasm.wasm)
+
+.PHONY: all clean
+.SECONDARY:
